@@ -25,12 +25,18 @@ table{width:100%;margin-top:12px;border-collapse:collapse;text-align:left;backgr
 th,td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{background:#e8f0e9}footer{color:var(--soft);padding-block:22px}
 :focus-visible{outline:2px solid #996023;outline-offset:3px}
 @media(max-width:425px){label:first-child{flex-basis:100%}button{width:100%}}
+
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.actions button{width:auto}.main-actions{margin-top:14px}.main-actions button:first-child{background:var(--green);color:white}.notice-error,#storageNotice{color:#8c3028}.status:not(:empty){padding:8px;background:#fff;border-radius:6px}
+dialog{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:#fff;border:1px solid var(--line);border-radius:11px;color:var(--text);padding:16px}
+dialog::backdrop{background:#10241ed0}dialog h2{margin-bottom:10px}dialog form{display:grid;align-items:stretch;border:0;padding:0}
+textarea{width:100%;min-height:84px;font:inherit;border:1px solid #aebfb4;border-radius:7px;padding:8px}td .actions{margin-top:0}
+@media(max-width:425px){td .actions{display:grid}td .actions button{padding-inline:6px;font-size:13px}}
 </style>
 </head>
 <body>
 <header><div class="wrap"><div class="brand">Каталог минералов</div><nav aria-label="Навигация"><a href="#catalog">Минералы</a> <a href="#origins">Места находок</a></nav></div></header>
 <main class="wrap">
-<section class="hero"><h1>Каталог минералов</h1></section>
+<section class="hero"><h1>Каталог минералов</h1><p>Ищите минералы, ведите записи и выгружайте каталог в CSV. Изменения хранятся в этом браузере.</p></section>
 <section id="catalog" aria-label="Каталог">
 <form id="filters">
 <label>Поиск<input id="search" type="search" placeholder="Например, кварц"></label>
@@ -38,71 +44,270 @@ th,td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}th
 <label>Мин. твёрдость<select id="hardness"><option value="">Любая</option></select></label>
 <button type="reset">Сбросить</button>
 </form>
+
+<div class="actions main-actions"><button type="button" id="addMineral">Добавить минерал</button><button type="button" id="csv">Скачать CSV</button></div>
+<p id="storageNotice"></p><p id="status" class="status" role="status" aria-live="polite"></p>
 <p class="count" id="count" aria-live="polite"></p>
 <div class="grid" id="results"></div>
 </section>
-<section id="origins"><h2>Места находок</h2><table><thead><tr><th scope="col">Страна</th><th scope="col">Регион</th></tr></thead><tbody id="originRows"></tbody></table></section>
+<section id="origins"><h2>Места находок</h2><div class="actions"><button type="button" id="addOrigin">Добавить место находки</button></div><table><thead><tr><th scope="col">Страна</th><th scope="col">Регион</th><th scope="col">Действия</th></tr></thead><tbody id="originRows"></tbody></table></section>
 </main>
 <footer class="wrap">Курсовой проект по дисциплине «Базы данных»</footer>
+
+<dialog id="mineralDialog" aria-labelledby="mineralTitle">
+<h2 id="mineralTitle"></h2>
+<form id="mineralForm">
+<input type="hidden" name="id">
+<label>Название<input name="name" required maxlength="255"></label>
+<label>Твёрдость по Моосу<input name="hardness" required type="number" min="1" max="10"></label>
+<label>Цвет<select name="color" required></select></label>
+<label>Дата открытия<input name="date" type="date"></label>
+<label>Место находки<select name="originId" required></select></label>
+<label>Описание<textarea name="description" maxlength="4000" required></textarea></label>
+<div id="mineralError" class="notice-error" role="alert"></div>
+<div class="actions"><button>Сохранить</button><button type="button" id="cancelMineral">Отмена</button></div>
+</form>
+</dialog>
+<dialog id="originDialog" aria-labelledby="originTitle">
+<h2 id="originTitle"></h2>
+<form id="originForm">
+<input type="hidden" name="id">
+<label>Страна<input name="country" required maxlength="255"></label>
+<label>Регион<input name="region" required maxlength="255"></label>
+<div id="originError" class="notice-error" role="alert"></div>
+<div class="actions"><button>Сохранить</button><button type="button" id="cancelOrigin">Отмена</button></div>
+</form>
+</dialog>
 <script>
 'use strict';
-const data = {"origins": [{"id": 1, "country": "Россия", "region": "Республика Саха (Якутия)"}, {"id": 2, "country": "Мьянма", "region": "Могок"}, {"id": 3, "country": "Бразилия", "region": "Минас-Жерайс"}, {"id": 4, "country": "Швейцария", "region": "Швейцарские Альпы"}, {"id": 5, "country": "Австрия", "region": "Тироль"}, {"id": 6, "country": "Россия", "region": "Кольский полуостров"}, {"id": 7, "country": "Великобритания", "region": "Дербишир"}, {"id": 8, "country": "Исландия", "region": "Эйстфирдир"}, {"id": 9, "country": "Италия", "region": "Сицилия"}, {"id": 10, "country": "Швеция", "region": "Норрботтен"}, {"id": 11, "country": "Польша", "region": "Малопольское воеводство"}, {"id": 12, "country": "Франция", "region": "Рона"}, {"id": 13, "country": "Испания", "region": "Ла-Риоха"}], "minerals": [{"name": "Алмаз", "hardness": 10, "color": "Белый", "description": "Кристаллическая форма углерода. Алмаз задаёт верхнюю ступень шкалы Мооса. В Якутии известна кимберлитовая трубка Мир.", "country": "Россия", "region": "Республика Саха (Якутия)"}, {"name": "Корунд", "hardness": 9, "color": "Красный", "description": "Оксид алюминия Al₂O₃. Красная разновидность корунда — рубин. Могок известен находками рубинов.", "country": "Мьянма", "region": "Могок"}, {"name": "Топаз", "hardness": 8, "color": "Желтый", "description": "Силикат алюминия, содержащий фтор и гидроксильные группы. Среди известных мест находок — Ору-Прету.", "country": "Бразилия", "region": "Минас-Жерайс"}, {"name": "Кварц", "hardness": 7, "color": "Другой", "description": "Диоксид кремния SiO₂. Прозрачная бесцветная разновидность известна как горный хрусталь.", "country": "Швейцария", "region": "Швейцарские Альпы"}, {"name": "Ортоклаз", "hardness": 6, "color": "Белый", "description": "Калиевый полевой шпат KAlSi₃O₈. Встречается в гранитах и пегматитах. Находки известны в долине Циллерталь.", "country": "Австрия", "region": "Тироль"}, {"name": "Фторапатит", "hardness": 5, "color": "Зеленый", "description": "Фосфат кальция Ca₅(PO₄)₃F. Встречается в щелочных породах Хибин. У кристаллов бывают зелёные оттенки.", "country": "Россия", "region": "Кольский полуостров"}, {"name": "Флюорит", "hardness": 4, "color": "Другой", "description": "Фторид кальция CaF₂. Встречаются фиолетовые, зелёные и другие варианты окраски. Известны находки в Каслтоне.", "country": "Великобритания", "region": "Дербишир"}, {"name": "Кальцит", "hardness": 3, "color": "Другой", "description": "Карбонат кальция CaCO₃. Прозрачная бесцветная разновидность известна как исландский шпат. Находки известны у Рейдарфьордюра.", "country": "Исландия", "region": "Эйстфирдир"}, {"name": "Гипс", "hardness": 2, "color": "Белый", "description": "Водный сульфат кальция CaSO₄·2H₂O. Образует осадочные отложения. Кристаллы известны в Ракальмуто.", "country": "Италия", "region": "Сицилия"}, {"name": "Тальк", "hardness": 1, "color": "Белый", "description": "Слоистый силикат магния Mg₃Si₄O₁₀(OH)₂. Эталон первой ступени шкалы Мооса. Найден в долине Циллерталь.", "country": "Австрия", "region": "Тироль"}, {"name": "Шпинель", "hardness": 8, "color": "Красный", "description": "Оксид магния и алюминия MgAl₂O₄. Цвет кристаллов изменчив. Красная ювелирная шпинель известна в Могоке.", "country": "Мьянма", "region": "Могок"}, {"name": "Магнетит", "hardness": 6, "color": "Черный", "description": "Оксид железа Fe₃O₄ с выраженными магнитными свойствами. Твёрдость 5,5–6,5. Известное месторождение находится у Кируны.", "country": "Швеция", "region": "Норрботтен"}, {"name": "Галит", "hardness": 2, "color": "Белый", "description": "Хлорид натрия NaCl, минерал каменной соли. Твёрдость 2–2,5. Крупные кристаллы описаны в Величке.", "country": "Польша", "region": "Малопольское воеводство"}, {"name": "Малахит", "hardness": 4, "color": "Зеленый", "description": "Основный карбонат меди Cu₂CO₃(OH)₂, часто образует полосчатые зелёные агрегаты. Твёрдость 3,5–4. Встречается в Шесси.", "country": "Франция", "region": "Рона"}, {"name": "Азурит", "hardness": 4, "color": "Синий", "description": "Основный карбонат меди Cu₃(CO₃)₂(OH)₂. Характерна синяя окраска. Твёрдость 3,5–4. Найден в Шесси.", "country": "Франция", "region": "Рона"}, {"name": "Пирит", "hardness": 6, "color": "Желтый", "description": "Дисульфид железа FeS₂, часто образует кубические кристаллы латунно-жёлтого оттенка. Твёрдость 6–6,5. Найден в Навахуне.", "country": "Испания", "region": "Ла-Риоха"}, {"name": "Сера", "hardness": 2, "color": "Желтый", "description": "Самородная сера S образует кристаллы жёлтых оттенков. Твёрдость 1,5–2,5. Крупные кристаллы найдены в Ракальмуто.", "country": "Италия", "region": "Сицилия"}, {"name": "Арагонит", "hardness": 4, "color": "Белый", "description": "Карбонат кальция CaCO₃ с ромбической кристаллической структурой. Твёрдость 3,5–4. Кристаллы известны в Ракальмуто.", "country": "Италия", "region": "Сицилия"}]};
-const byId = id => document.getElementById(id);
-const search = byId('search');
-const country = byId('country');
-const hardness = byId('hardness');
-const results = byId('results');
+const seed = {"origins": [{"id": 1, "country": "Россия", "region": "Республика Саха (Якутия)"}, {"id": 2, "country": "Мьянма", "region": "Могок"}, {"id": 3, "country": "Бразилия", "region": "Минас-Жерайс"}, {"id": 4, "country": "Швейцария", "region": "Швейцарские Альпы"}, {"id": 5, "country": "Австрия", "region": "Тироль"}, {"id": 6, "country": "Россия", "region": "Кольский полуостров"}, {"id": 7, "country": "Великобритания", "region": "Дербишир"}, {"id": 8, "country": "Исландия", "region": "Эйстфирдир"}, {"id": 9, "country": "Италия", "region": "Сицилия"}, {"id": 10, "country": "Швеция", "region": "Норрботтен"}, {"id": 11, "country": "Польша", "region": "Малопольское воеводство"}, {"id": 12, "country": "Франция", "region": "Рона"}, {"id": 13, "country": "Испания", "region": "Ла-Риоха"}], "minerals": [{"name": "Алмаз", "hardness": 10, "color": "Белый", "description": "Кристаллическая форма углерода. Алмаз задаёт верхнюю ступень шкалы Мооса. В Якутии известна кимберлитовая трубка Мир.", "id": 1, "originId": 1, "date": ""}, {"name": "Корунд", "hardness": 9, "color": "Красный", "description": "Оксид алюминия Al₂O₃. Красная разновидность корунда — рубин. Могок известен находками рубинов.", "id": 2, "originId": 2, "date": ""}, {"name": "Топаз", "hardness": 8, "color": "Жёлтый", "description": "Силикат алюминия, содержащий фтор и гидроксильные группы. Среди известных мест находок — Ору-Прету.", "id": 3, "originId": 3, "date": ""}, {"name": "Кварц", "hardness": 7, "color": "Другой", "description": "Диоксид кремния SiO₂. Прозрачная бесцветная разновидность известна как горный хрусталь.", "id": 4, "originId": 4, "date": ""}, {"name": "Ортоклаз", "hardness": 6, "color": "Белый", "description": "Калиевый полевой шпат KAlSi₃O₈. Встречается в гранитах и пегматитах. Находки известны в долине Циллерталь.", "id": 5, "originId": 5, "date": ""}, {"name": "Фторапатит", "hardness": 5, "color": "Зелёный", "description": "Фосфат кальция Ca₅(PO₄)₃F. Встречается в щелочных породах Хибин. У кристаллов бывают зелёные оттенки.", "id": 6, "originId": 6, "date": ""}, {"name": "Флюорит", "hardness": 4, "color": "Другой", "description": "Фторид кальция CaF₂. Встречаются фиолетовые, зелёные и другие варианты окраски. Известны находки в Каслтоне.", "id": 7, "originId": 7, "date": ""}, {"name": "Кальцит", "hardness": 3, "color": "Другой", "description": "Карбонат кальция CaCO₃. Прозрачная бесцветная разновидность известна как исландский шпат. Находки известны у Рейдарфьордюра.", "id": 8, "originId": 8, "date": ""}, {"name": "Гипс", "hardness": 2, "color": "Белый", "description": "Водный сульфат кальция CaSO₄·2H₂O. Образует осадочные отложения. Кристаллы известны в Ракальмуто.", "id": 9, "originId": 9, "date": ""}, {"name": "Тальк", "hardness": 1, "color": "Белый", "description": "Слоистый силикат магния Mg₃Si₄O₁₀(OH)₂. Эталон первой ступени шкалы Мооса. Найден в долине Циллерталь.", "id": 10, "originId": 5, "date": ""}, {"name": "Шпинель", "hardness": 8, "color": "Красный", "description": "Оксид магния и алюминия MgAl₂O₄. Цвет кристаллов изменчив. Красная ювелирная шпинель известна в Могоке.", "id": 11, "originId": 2, "date": ""}, {"name": "Магнетит", "hardness": 6, "color": "Чёрный", "description": "Оксид железа Fe₃O₄ с выраженными магнитными свойствами. Твёрдость 5,5–6,5. Известное месторождение находится у Кируны.", "id": 12, "originId": 10, "date": ""}, {"name": "Галит", "hardness": 2, "color": "Белый", "description": "Хлорид натрия NaCl, минерал каменной соли. Твёрдость 2–2,5. Крупные кристаллы описаны в Величке.", "id": 13, "originId": 11, "date": ""}, {"name": "Малахит", "hardness": 4, "color": "Зелёный", "description": "Основный карбонат меди Cu₂CO₃(OH)₂, часто образует полосчатые зелёные агрегаты. Твёрдость 3,5–4. Встречается в Шесси.", "id": 14, "originId": 12, "date": ""}, {"name": "Азурит", "hardness": 4, "color": "Синий", "description": "Основный карбонат меди Cu₃(CO₃)₂(OH)₂. Характерна синяя окраска. Твёрдость 3,5–4. Найден в Шесси.", "id": 15, "originId": 12, "date": ""}, {"name": "Пирит", "hardness": 6, "color": "Жёлтый", "description": "Дисульфид железа FeS₂, часто образует кубические кристаллы латунно-жёлтого оттенка. Твёрдость 6–6,5. Найден в Навахуне.", "id": 16, "originId": 13, "date": ""}, {"name": "Сера", "hardness": 2, "color": "Жёлтый", "description": "Самородная сера S образует кристаллы жёлтых оттенков. Твёрдость 1,5–2,5. Крупные кристаллы найдены в Ракальмуто.", "id": 17, "originId": 9, "date": ""}, {"name": "Арагонит", "hardness": 4, "color": "Белый", "description": "Карбонат кальция CaCO₃ с ромбической кристаллической структурой. Твёрдость 3,5–4. Кристаллы известны в Ракальмуто.", "id": 18, "originId": 9, "date": ""}]};
+const key = 'minerals-catalog-local-v1';
+const colors = ['Белый','Жёлтый','Красный','Зелёный','Синий','Чёрный','Другой'];
+const $ = id => document.getElementById(id);
+const search = $('search');
+const country = $('country');
+const hardness = $('hardness');
+const results = $('results');
 const locale = new Intl.Collator('ru');
-const normalize = value => value.trim().toLocaleLowerCase('ru').replace(/ё/g, 'е');
-
-for (const name of [...new Set(data.origins.map(place => place.country))].sort(locale.compare)) {
-  country.add(new Option(name, name));
+const normalize = value => String(value).trim().toLocaleLowerCase('ru').replace(/ё/g, 'е');
+function restore() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    if (Array.isArray(saved?.minerals) && Array.isArray(saved?.origins)) return saved;
+  } catch (error) {
+    $('storageNotice').textContent = 'Хранилище браузера недоступно. Записи можно изменить до закрытия страницы.';
+  }
+  return structuredClone(seed);
 }
-for (let value = 1; value <= 10; value += 1) {
-  hardness.add(new Option(String(value), String(value)));
+const data = restore();
+function persist() {
+  try {
+    localStorage.setItem(key, JSON.stringify(data));
+  } catch (error) {
+    $('storageNotice').textContent = 'Браузер не смог сохранить изменения. Скачайте записи в CSV перед закрытием страницы.';
+  }
 }
-for (const place of [...data.origins].sort((a, b) => locale.compare(a.country + a.region, b.country + b.region))) {
-  const row = byId('originRows').insertRow();
-  row.insertCell().textContent = place.country;
-  row.insertCell().textContent = place.region;
+function node(tag, value = '', className = '') {
+  const item = document.createElement(tag);
+  item.className = className;
+  item.textContent = value;
+  return item;
 }
-function element(tag, value, className = '') {
-  const node = document.createElement(tag);
-  node.className = className;
-  node.textContent = value;
-  return node;
+function action(label, handler) {
+  const button = node('button', label);
+  button.type = 'button';
+  button.addEventListener('click', handler);
+  return button;
+}
+function placeFor(item) {
+  return data.origins.find(place => place.id === item.originId) || { country:'', region:'' };
+}
+function filtered() {
+  const term = normalize(search.value);
+  return data.minerals.filter(item => {
+    const place = placeFor(item);
+    return normalize([item.name, item.description, place.country, place.region].join(' ')).includes(term)
+      && (!country.value || place.country === country.value)
+      && item.hardness >= Number(hardness.value);
+  });
+}
+function renderFilters() {
+  const selectedCountry = country.value;
+  country.replaceChildren(new Option('Все страны',''));
+  for (const name of [...new Set(data.origins.map(place => place.country))].sort(locale.compare)) {
+    country.add(new Option(name,name));
+  }
+  if ([...country.options].some(option => option.value === selectedCountry)) country.value = selectedCountry;
 }
 function render() {
-  const term = normalize(search.value);
-  const items = data.minerals.filter(item => 
-    normalize(item.name + ' ' + item.description + ' ' + item.country + ' ' + item.region).includes(term)
-    && (!country.value || item.country === country.value)
-    && item.hardness >= Number(hardness.value));
-  byId('count').textContent = 'Найдено: ' + items.length + ' из ' + data.minerals.length;
+  const items = filtered();
+  $('count').textContent = 'Найдено: ' + items.length + ' из ' + data.minerals.length;
   results.replaceChildren();
-  if (!items.length) {
-    results.append(element('p', 'Минералы по этому запросу не найдены.'));
-    return;
-  }
+  if (!items.length) results.append(node('p', 'Минералы по этому запросу не найдены.'));
   for (const item of items) {
-    const card = document.createElement('article');
-    const title = element('div', '', 'top');
-    title.append(element('h3', item.name), element('span', item.hardness + ' по Моосу', 'pill'));
-    card.append(
-      title,
-      element('p', item.country + ', ' + item.region, 'meta'),
-      element('p', 'Цвет: ' + item.color.toLocaleLowerCase('ru'), 'meta'),
-      element('p', item.description, 'desc')
-    );
+    const place = placeFor(item);
+    const card = node('article');
+    const title = node('div', '', 'top');
+    title.append(node('h3', item.name), node('span', item.hardness + ' по Моосу', 'pill'));
+    const controls = node('div', '', 'actions');
+    controls.append(action('Изменить', () => editMineral(item)));
+    controls.append(action('Удалить', () => {
+      if (!confirm('Удалить минерал «' + item.name + '»?')) return;
+      data.minerals = data.minerals.filter(mineral => mineral.id !== item.id);
+      update('Минерал удалён.');
+    }));
+    card.append(title, node('p', place.country + ', ' + place.region, 'meta'),
+      node('p', 'Цвет: ' + item.color.toLocaleLowerCase('ru'), 'meta'));
+    if (item.date) card.append(node('p', 'Дата открытия: ' + item.date, 'meta'));
+    card.append(node('p', item.description, 'desc'), controls);
     results.append(card);
   }
+  $('csv').disabled = !items.length;
 }
-search.addEventListener('input', render);
-country.addEventListener('change', render);
-hardness.addEventListener('change', render);
-byId('filters').addEventListener('submit', event => event.preventDefault());
-byId('filters').addEventListener('reset', () => setTimeout(render, 0));
+function renderOrigins() {
+  const body = $('originRows');
+  body.replaceChildren();
+  for (const place of [...data.origins].sort((a,b) => locale.compare(a.country + a.region, b.country + b.region))) {
+    const row = body.insertRow();
+    row.insertCell().textContent = place.country;
+    row.insertCell().textContent = place.region;
+    const controls = node('div', '', 'actions');
+    controls.append(action('Изменить', () => editPlace(place)));
+    controls.append(action('Удалить', () => {
+      if (data.minerals.some(item => item.originId === place.id)) {
+        report('Нельзя удалить место, пока оно указано в карточке минерала.', true);
+        return;
+      }
+      if (!confirm('Удалить место «' + place.country + ', ' + place.region + '»?')) return;
+      data.origins = data.origins.filter(item => item.id !== place.id);
+      update('Место находки удалено.');
+    }));
+    row.insertCell().append(controls);
+  }
+}
+function report(message, isError = false) {
+  $('status').textContent = message;
+  $('status').classList.toggle('notice-error',isError);
+  if (isError) $('status').scrollIntoView({block:'center'});
+}
+function update(message) {
+  persist();
+  renderFilters();
+  render();
+  renderOrigins();
+  report(message);
+}
+function nextId(items) {
+  return Math.max(0, ...items.map(item => item.id)) + 1;
+}
+const mf = $('mineralForm');
+const pf = $('originForm');
+function editMineral(item) {
+  if (!data.origins.length) {
+    editPlace();
+    report('Сначала добавьте место находки.');
+    return;
+  }
+  mf.reset();
+  mf.elements.originId.replaceChildren(...data.origins.map(place =>
+    new Option(place.country + ', ' + place.region, String(place.id))));
+  $('mineralTitle').textContent = item ? 'Изменить минерал' : 'Добавить минерал';
+  if (item) {
+    for (const field of ['id','name','hardness','color','date','description','originId']) {
+      mf.elements[field].value = item[field] ?? '';
+    }
+  }
+  $('mineralDialog').showModal();
+}
+function editPlace(place) {
+  pf.reset();
+  $('originTitle').textContent = place ? 'Изменить место находки' : 'Добавить место находки';
+  if (place) {
+    for (const field of ['id','country','region']) pf.elements[field].value = place[field];
+  }
+  $('originDialog').showModal();
+}
+function save(items, item) {
+  const index = items.findIndex(old => old.id === item.id);
+  if (index >= 0) items.splice(index,1,item);
+  else items.push(item);
+}
+mf.addEventListener('submit', event => {
+  event.preventDefault();
+  const values = new FormData(mf);
+  const item = {
+    id:Number(values.get('id')) || nextId(data.minerals),
+    name:values.get('name').trim(),
+    hardness:Number(values.get('hardness')),
+    color:values.get('color'),
+    date:values.get('date'),
+    description:values.get('description').trim(),
+    originId:Number(values.get('originId'))
+  };
+  if (!item.name || !item.description) {
+    $('mineralError').textContent = 'Заполните название и описание.';
+    return;
+  }
+  $('mineralError').textContent = '';
+  save(data.minerals,item);
+  $('mineralDialog').close();
+  update('Минерал сохранён.');
+});
+pf.addEventListener('submit', event => {
+  event.preventDefault();
+  const values = new FormData(pf);
+  const item = {
+    id:Number(values.get('id')) || nextId(data.origins),
+    country:values.get('country').trim(),
+    region:values.get('region').trim()
+  };
+  if (!item.country || !item.region || data.origins.some(place => place.id !== item.id
+      && normalize(place.country) === normalize(item.country) && normalize(place.region) === normalize(item.region))) {
+    $('originError').textContent = 'Укажите страну и регион. Такая пара может встречаться в справочнике один раз.';
+    return;
+  }
+  $('originError').textContent = '';
+  save(data.origins,item);
+  $('originDialog').close();
+  update('Место находки сохранено.');
+});
+function csvCell(value) {
+  const source = String(value ?? '');
+  const escaped = /^[\t\r\n]|\s*^[=+@-]/.test(source) || /^\s*[=+@-]/.test(source) ? "'" + source : source;
+  return '"' + escaped.replace(/"/g,'""') + '"';
+}
+function exportCsv() {
+  const rows = [['Минерал','Твёрдость по Моосу','Цвет','Дата открытия','Описание','Страна','Регион']];
+  for (const item of filtered()) {
+    const place = placeFor(item);
+    rows.push([item.name,item.hardness,item.color,item.date,item.description,place.country,place.region]);
+  }
+  const csv = '\uFEFF' + rows.map(row => row.map(csvCell).join(';')).join('\r\n') + '\r\n';
+  const url = URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  const link = node('a');
+  link.href = url;
+  link.download = 'minerals.csv';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url),1000);
+}
+for (const color of colors) mf.elements.color.add(new Option(color,color));
+for (let value=1; value<=10; value+=1) hardness.add(new Option(String(value),String(value)));
+search.addEventListener('input',render);
+country.addEventListener('change',render);
+hardness.addEventListener('change',render);
+$('filters').addEventListener('submit',event => event.preventDefault());
+$('filters').addEventListener('reset',() => setTimeout(render,0));
+$('addMineral').addEventListener('click',() => editMineral());
+$('addOrigin').addEventListener('click',() => editPlace());
+$('csv').addEventListener('click',exportCsv);
+$('cancelMineral').addEventListener('click',() => $('mineralDialog').close());
+$('cancelOrigin').addEventListener('click',() => $('originDialog').close());
+renderFilters();
 render();
+renderOrigins();
+
 </script>
 </body>
 </html>
